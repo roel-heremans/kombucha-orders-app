@@ -1537,6 +1537,8 @@
       const typeSeries = KO.revenueTypeSeries(A.state.deliveries, sizes, A.state.customers, monthKeys);
       const winTotals = KO.revenueByTypeInWindow(A.state.deliveries, sizes, A.state.customers, startMk, endMk);
       const byCust = KO.revenueByCustomerInWindow(A.state.deliveries, sizes, startMk, endMk);
+      const needsRecibo = (id) => !!(A.state.customers.find((c) => c.id === id) || {}).needsRecibo;
+      const reciboTotal = byCust.reduce((sum, c) => sum + (needsRecibo(c.customerId) ? c.amount : 0), 0);
       const flavours = KO.flavourCountsInWindow(A.state.deliveries, startMk, endMk);
       const outstanding = KO.outstandingByCustomer(A.state.deliveries, sizes).sort((a, b) =>
         A.customerName(a.customerId).localeCompare(A.customerName(b.customerId)));
@@ -1583,6 +1585,8 @@
           `<p class="muted" style="margin-top:6px">Showing: ${A.esc(label)}</p></div>` +
         `<div class="card"><h3>Revenue: ${euro(winTotals.total)}</h3>` +
           `<p class="muted">Private ${euro(winTotals.private)} · Restaurant ${euro(winTotals.restaurant)}</p>` +
+          `<p>🧾 Of which recibo: <strong>${euro(reciboTotal)}</strong>` +
+            ` <span class="muted">· without recibo ${euro(winTotals.total - reciboTotal)}</span></p>` +
           `<div class="chartwrap"><div class="chart-tip muted">Tap a bar to see its value</div>${monthChart}</div>` +
           typeLegend + `</div>` +
         `<div class="card"><h3${red(profit)}>Profit (${A.esc(label)}): ${euro(profit)}</h3>` +
@@ -1604,7 +1608,7 @@
             : "<p class='muted'>No revenue yet.</p>") + `</div>` +
         `<div class="card"><h4>By customer</h4>` +
           (byCust.length ? `<div class="chartwrap"><div class="chart-tip muted">Tap a bar to see its value</div>${custChart}</div>` + "<table>" + byCust.map((c) =>
-            `<tr><td>${A.esc(A.customerName(c.customerId))}</td><td>${euro(c.amount)}</td></tr>`).join("") + "</table>"
+            `<tr><td>${A.esc(A.customerName(c.customerId))}${needsRecibo(c.customerId) ? " 🧾" : ""}</td><td>${euro(c.amount)}</td></tr>`).join("") + "</table>"
             : "<p class='muted'>No revenue in this window.</p>") + `</div>` +
         `<div class="card"><h4>Outstanding bottles & deposit</h4>` +
           (outstanding.length ? "<table><tr><th>Customer</th><th>Out</th><th>Deposit</th></tr>" +
@@ -2143,6 +2147,8 @@
         `⭐ Left a review${c.reviewedAt ? ` <span class="muted">(${A.esc(c.reviewedAt)})</span>` : ""}</label>` +
       `<label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" class="c-freebottle" style="width:auto" ${c.freeBottleGiven ? "checked" : ""}/>` +
         `🍾 Free bottle given${c.freeBottleAt ? ` <span class="muted">(${A.esc(c.freeBottleAt)})</span>` : ""}</label>` +
+      `<label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" class="c-recibo" style="width:auto" ${c.needsRecibo ? "checked" : ""}/>` +
+        `🧾 Need recibo</label>` +
       (status === "none"
         ? `<p class="muted">No login yet — send them the Invite QR, or use Manual login below.</p>`
         : "") +
@@ -2250,7 +2256,7 @@
             sortedCustomers.map((c) => {
               const cs = KO.customerEmailStatus(c, A.loginNameDomain);
               const suffix = (cs === "real" ? " ✉" : cs === "synthetic" ? " — name login" : " — no login") +
-                (c.reviewed ? " ⭐" : "") + (c.freeBottleGiven ? " 🍾" : "");
+                (c.reviewed ? " ⭐" : "") + (c.freeBottleGiven ? " 🍾" : "") + (c.needsRecibo ? " 🧾" : "");
               return `<option value="${c.id}" ${selCust && c.id === selCust.id ? "selected" : ""}>${A.esc(c.name)}${suffix}</option>`;
             }).join("") +
           `</select>` +
@@ -2341,6 +2347,7 @@
             await A.updateCustomer(card.dataset.cid, {
               reviewed, reviewedAt: reviewed ? (cur.reviewedAt || today) : "",
               freeBottleGiven, freeBottleAt: freeBottleGiven ? (cur.freeBottleAt || today) : "",
+              needsRecibo: card.querySelector(".c-recibo").checked,
               name: card.querySelector(".c-name").value.trim(),
               contact: card.querySelector(".c-contact").value.trim(),
               phone: card.querySelector(".c-phone").value.trim(),
